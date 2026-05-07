@@ -3,6 +3,7 @@ class Cargo {
         const options = {
             friction: 0.5,
             restitution: 0.2, // Un poco de rebote
+            label: 'cargo',
             render: { fillStyle: '#d35400' }
         };
         

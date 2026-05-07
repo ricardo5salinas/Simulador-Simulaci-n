@@ -1,9 +1,11 @@
 class Truck {
-    constructor(world, x, y, targetX = null, unloadX = null, unloadY = null) {
+    constructor(world, x, y, targetX = null, unloadX = null, unloadY = null, options = {}) {
         this.world = world;
         this.targetX = targetX !== null ? targetX : x + 580;
         this.unloadX = unloadX;
         this.unloadY = unloadY;
+        this.packageCount = options.packageCount || 5;
+        this.unloadHours = options.unloadHours || 4;
         this.state = 'DRIVING'; // DRIVING, DOCKED, WAITING, UNLOADING, EXITING, FINISHED
         this.hasArrived = false;
         this.finishedReported = false;
@@ -42,26 +44,26 @@ class Truck {
     unload() {
         if (this.state === 'DOCKED') {
             this.state = 'WAITING';
-            let remaining = 4;
+            let remaining = this.unloadHours;
             document.dispatchEvent(new CustomEvent('truckUnloadProgress', {
-                detail: { remaining, total: 4 }
+                detail: { remaining, total: this.unloadHours }
             }));
 
             const countdown = setInterval(() => {
                 remaining -= 1;
                 if (remaining > 0) {
                     document.dispatchEvent(new CustomEvent('truckUnloadProgress', {
-                        detail: { remaining, total: 4 }
+                        detail: { remaining, total: this.unloadHours }
                     }));
                 } else {
                     clearInterval(countdown);
                     this.state = 'UNLOADING';
                     let count = 0;
                     const unloadInterval = setInterval(() => {
-                        if (count < 5) {
+                        if (count < this.packageCount) {
                             const baseX = this.unloadX !== null ? this.unloadX : this.body.position.x - 70;
                             const baseY = this.unloadY !== null ? this.unloadY : this.body.position.y + 60;
-                            new Cargo(this.world, baseX + (count % 3) * 35, baseY + Math.floor(count / 3) * 35);
+                            new Cargo(this.world, baseX + (count % 5) * 35, baseY + Math.floor(count / 5) * 35);
                             count += 1;
                         } else {
                             clearInterval(unloadInterval);

@@ -6,25 +6,53 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+    <div id="setup-panel" class="modal-panel">
+        <h1>Datos de inicio</h1>
+        <p>Centro de acopio con una bahia de descarga. Cada segundo representa una hora del sistema real.</p>
+
+        <form id="setup-form">
+            <label>
+                Camiones a simular
+                <input id="input-trucks" type="number" min="1" max="20" value="5" required>
+            </label>
+            <label>
+                Paquetes por camion
+                <input id="input-packets" type="number" min="1" max="100" value="5" required>
+            </label>
+            <label>
+                Horas de descarga por camion
+                <input id="input-hours" type="number" min="1" max="12" value="4" required>
+            </label>
+            <button type="submit">Iniciar simulacion</button>
+        </form>
+    </div>
+
     <div id="ui-container">
-        <h1>Control de Logística</h1>
-        <div id="status">Estado: <span id="state-text">Esperando camión...</span></div>
+        <h1>Control de Logistica</h1>
+        <div id="status">Estado: <span id="state-text">Ingrese los datos iniciales...</span></div>
         <div id="download-progress" class="hidden">
             <div id="progress-label">Proceso de descarga</div>
             <div id="progress-bar">
                 <div id="progress-fill"></div>
             </div>
-            <div id="progress-text">4s</div>
+            <div id="progress-text">0h</div>
         </div>
         <div id="stats-panel">
             <div class="stat-row"><span>Paquetes:</span> <span id="stat-packets">0</span></div>
             <div class="stat-row"><span>Camiones descargados:</span> <span id="stat-trucks">0</span></div>
             <div class="stat-row"><span>Horas dedicadas:</span> <span id="stat-hours">0</span></div>
+            <div class="stat-row"><span>Camiones pendientes:</span> <span id="stat-pending">0</span></div>
         </div>
     </div>
-    
+
+    <div id="results-panel" class="modal-panel hidden">
+        <h1>Datos finales de la simulacion</h1>
+        <div id="results-content"></div>
+        <button id="restart-button" type="button">Nueva simulacion</button>
+    </div>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
-    
+
     <script src="js/Warehouse.js"></script>
     <script src="js/Cargo.js"></script>
     <script src="js/Truck.js"></script>

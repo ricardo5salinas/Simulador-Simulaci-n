@@ -1,20 +1,20 @@
 /**
- * main.js - Motor de la Simulación de Logística
- * Utiliza Matter.js para gestionar la física y el renderizado.
+ * main.js - Motor de la simulacion de logistica.
+ * Utiliza Matter.js para gestionar la fisica y el renderizado.
  */
 
-// 1. Desestructuración de módulos de Matter.js
-const { Engine, Render, Runner, World, Bodies, Events, Body } = Matter;
+// 1. Desestructuracion de modulos de Matter.js
+const { Engine, Render, Runner, World, Bodies, Events } = Matter;
 
-// 2. Configuración del Motor y el Mundo
+// 2. Configuracion del motor y el mundo
 const engine = Engine.create();
 const world = engine.world;
 
-// Vista cenital (top-down) sin gravedad para que los objetos se desplacen libremente
+// Vista cenital sin gravedad para que los objetos se desplacen libremente.
 world.gravity.y = 0;
 world.gravity.x = 0;
 
-// 3. Configuración del Render (Lienzo)
+// 3. Configuracion del render
 const render = Render.create({
     element: document.body,
     engine: engine,
@@ -30,15 +30,7 @@ Render.run(render);
 const runner = Runner.create();
 Runner.run(runner, engine);
 
-// 4. Creación del Entorno (Límites)
-const ground = Bodies.rectangle(
-    window.innerWidth / 2, 
-    window.innerHeight - 10, 
-    window.innerWidth, 
-    20, 
-    { isStatic: true, render: { fillStyle: '#7f8c8d' } }
-);
-
+// 4. Creacion del entorno
 const wallLeft = Bodies.rectangle(
     10,
     window.innerHeight / 2,
@@ -73,35 +65,106 @@ const wallRight = Bodies.rectangle(
 
 World.add(world, [wallLeft, wallTop, wallBottom, wallRight]);
 
-// 5. Instanciar Muelle y Camión
+// 5. Instanciar muelle y elementos de interfaz
 const warehouse = new Warehouse(world, window.innerWidth - 130, window.innerHeight / 2);
-let activeTruck = null;
-let truckIndex = 0;
 
+const setupPanel = document.getElementById('setup-panel');
+const setupForm = document.getElementById('setup-form');
+const resultsPanel = document.getElementById('results-panel');
+const resultsContent = document.getElementById('results-content');
+const restartButton = document.getElementById('restart-button');
 const statusText = document.getElementById('state-text');
 const statPackets = document.getElementById('stat-packets');
 const statTrucks = document.getElementById('stat-trucks');
 const statHours = document.getElementById('stat-hours');
+const statPending = document.getElementById('stat-pending');
+
+let activeTruck = null;
+let truckIndex = 0;
 let totalPackets = 0;
 let totalTrucks = 0;
 let totalHours = 0;
+let simulationRunning = false;
+
+const simulationData = {
+    plannedTrucks: 0,
+    packagesPerTruck: 0,
+    unloadHours: 0
+};
+
+setupForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+
+    simulationData.plannedTrucks = Number(document.getElementById('input-trucks').value);
+    simulationData.packagesPerTruck = Number(document.getElementById('input-packets').value);
+    simulationData.unloadHours = Number(document.getElementById('input-hours').value);
+
+    resetSimulation();
+    simulationRunning = true;
+    setupPanel.classList.add('hidden');
+    resultsPanel.classList.add('hidden');
+    statPending.innerText = simulationData.plannedTrucks;
+    spawnTruck();
+});
+
+restartButton.addEventListener('click', () => {
+    setupPanel.classList.remove('hidden');
+    resultsPanel.classList.add('hidden');
+    statusText.innerText = 'Ingrese los datos iniciales...';
+    statusText.style.color = '#e67e22';
+});
+
+function resetSimulation() {
+    if (activeTruck) {
+        World.remove(world, activeTruck.body);
+        activeTruck = null;
+    }
+
+    world.bodies
+        .filter(body => body.label === 'cargo')
+        .forEach(body => World.remove(world, body));
+
+    truckIndex = 0;
+    totalPackets = 0;
+    totalTrucks = 0;
+    totalHours = 0;
+    statPackets.innerText = '0';
+    statTrucks.innerText = '0';
+    statHours.innerText = '0';
+    statPending.innerText = '0';
+    hideDownloadProgress();
+}
 
 function spawnTruck() {
+    if (!simulationRunning || totalTrucks >= simulationData.plannedTrucks) {
+        finishSimulation();
+        return;
+    }
+
     truckIndex += 1;
     const targetX = warehouse.body.position.x - 80;
     const unloadX = warehouse.body.position.x + 60;
     const unloadY = warehouse.body.position.y + 60;
-    activeTruck = new Truck(world, 140, window.innerHeight / 2, targetX, unloadX, unloadY);
-    statusText.innerText = `Camión ${truckIndex} en ruta hacia el almacén...`;
-    statusText.style.color = "#e67e22";
+
+    activeTruck = new Truck(world, 140, window.innerHeight / 2, targetX, unloadX, unloadY, {
+        packageCount: simulationData.packagesPerTruck,
+        unloadHours: simulationData.unloadHours
+    });
+
+    statusText.innerText = `Camion ${truckIndex} en ruta hacia el almacen...`;
+    statusText.style.color = '#e67e22';
+    statPending.innerText = simulationData.plannedTrucks - totalTrucks;
 }
 
-spawnTruck();
-
 document.addEventListener('truckArrived', () => {
-    statusText.innerText = `Camión ${truckIndex} colisionó con el almacén. Esperando 4 segundos...`;
-    statusText.style.color = "#2980b9";
-    showDownloadProgress(4);
+    if (!simulationRunning) {
+        return;
+    }
+
+    statusText.innerText = `Camion ${truckIndex} llego al muelle. Espera y descarga: ${simulationData.unloadHours} horas.`;
+    statusText.style.color = '#2980b9';
+    showDownloadProgress(simulationData.unloadHours);
+
     if (activeTruck) {
         activeTruck.unload();
     }
@@ -114,24 +177,32 @@ document.addEventListener('truckUnloadProgress', (event) => {
     const progressText = document.getElementById('progress-text');
 
     progressFill.style.width = `${progress}%`;
-    progressText.innerText = `${remaining}s`;
+    progressText.innerText = `${remaining}h`;
 });
 
 document.addEventListener('truckFinished', () => {
-    totalPackets += 5;
+    if (!simulationRunning) {
+        return;
+    }
+
+    totalPackets += simulationData.packagesPerTruck;
     totalTrucks += 1;
-    totalHours += 4;
+    totalHours += simulationData.unloadHours;
     statPackets.innerText = totalPackets;
     statTrucks.innerText = totalTrucks;
     statHours.innerText = totalHours;
+    statPending.innerText = simulationData.plannedTrucks - totalTrucks;
 
-    statusText.innerText = `Camión ${truckIndex} terminó de descargar y desaparece.`;
-    statusText.style.color = "#2ecc71";
+    statusText.innerText = `Camion ${truckIndex} termino de descargar y sale del sistema.`;
+    statusText.style.color = '#2ecc71';
     hideDownloadProgress();
     activeTruck = null;
-    setTimeout(() => {
-        spawnTruck();
-    }, 1000);
+
+    if (totalTrucks >= simulationData.plannedTrucks) {
+        setTimeout(finishSimulation, 700);
+    } else {
+        setTimeout(spawnTruck, 1000);
+    }
 });
 
 Events.on(engine, 'collisionStart', (event) => {
@@ -145,14 +216,57 @@ Events.on(engine, 'collisionStart', (event) => {
     });
 });
 
-function showDownloadProgress(seconds) {
+function finishSimulation() {
+    simulationRunning = false;
+    statusText.innerText = 'Simulacion finalizada.';
+    statusText.style.color = '#1f7a5b';
+    hideDownloadProgress();
+    renderResults();
+    resultsPanel.classList.remove('hidden');
+}
+
+function renderResults() {
+    const averageServiceTime = totalTrucks > 0 ? (totalHours / totalTrucks).toFixed(1) : '0.0';
+    const saturated = simulationData.unloadHours >= 4 ? 'Si, el tiempo de espera/servicio alcanza o supera 4 horas.' : 'No, el tiempo esta por debajo de 4 horas.';
+
+    resultsContent.innerHTML = `
+        <div class="result-section">
+            <h2>Datos ingresados</h2>
+            <div class="result-grid">
+                <div class="result-item"><strong>Camiones simulados</strong><span>${simulationData.plannedTrucks}</span></div>
+                <div class="result-item"><strong>Paquetes por camion</strong><span>${simulationData.packagesPerTruck}</span></div>
+                <div class="result-item"><strong>Horas de descarga por camion</strong><span>${simulationData.unloadHours}</span></div>
+            </div>
+        </div>
+        <div class="result-section">
+            <h2>Resultados operativos</h2>
+            <div class="result-grid">
+                <div class="result-item"><strong>Total de paquetes descargados</strong><span>${totalPackets}</span></div>
+                <div class="result-item"><strong>Total de horas dedicadas</strong><span>${totalHours}</span></div>
+                <div class="result-item"><strong>Promedio por camion</strong><span>${averageServiceTime} horas</span></div>
+                <div class="result-item"><strong>Saturacion observada</strong><span>${saturated}</span></div>
+            </div>
+        </div>
+        <div class="result-section">
+            <h2>Matriz de caracterizacion</h2>
+            <div class="result-grid">
+                <div class="result-item"><strong>Entidades</strong><span>Camiones, productos refrigerados, muelle de descarga y almacen.</span></div>
+                <div class="result-item"><strong>Atributos</strong><span>Cantidad de paquetes por camion y tiempo de descarga/espera por camion.</span></div>
+                <div class="result-item"><strong>Actividades</strong><span>Llegada al centro de acopio, espera en muelle, descarga de paquetes y salida del camion.</span></div>
+                <div class="result-item"><strong>Variables de estado</strong><span>Camiones pendientes, muelle ocupado, horas acumuladas, paquetes descargados y tiempo promedio por camion.</span></div>
+            </div>
+        </div>
+    `;
+}
+
+function showDownloadProgress(hours) {
     const progressPanel = document.getElementById('download-progress');
     const progressFill = document.getElementById('progress-fill');
     const progressText = document.getElementById('progress-text');
 
     progressPanel.classList.remove('hidden');
     progressFill.style.width = '0%';
-    progressText.innerText = `${seconds}s`;
+    progressText.innerText = `${hours}h`;
 }
 
 function hideDownloadProgress() {
@@ -160,17 +274,17 @@ function hideDownloadProgress() {
     progressPanel.classList.add('hidden');
 }
 
-// 7. Bucle de Actualización (Update Loop)
+// 7. Bucle de actualizacion
 Events.on(engine, 'beforeUpdate', () => {
     if (activeTruck) {
         activeTruck.update();
     }
 });
 
-// 8. Manejo de Redimensionamiento de Ventana
+// 8. Manejo de redimensionamiento de ventana
 window.addEventListener('resize', () => {
     render.canvas.width = window.innerWidth;
     render.canvas.height = window.innerHeight;
 });
 
-console.log("Simulación de logística iniciada correctamente.");
+console.log('Simulacion de logistica lista para recibir datos iniciales.');
