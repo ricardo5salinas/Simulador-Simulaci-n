@@ -227,7 +227,7 @@ function finishSimulation() {
 
 function renderResults() {
     const averageServiceTime = totalTrucks > 0 ? (totalHours / totalTrucks).toFixed(1) : '0.0';
-    const saturated = simulationData.unloadHours >= 4 ? 'Si, el tiempo de espera/servicio alcanza o supera 4 horas.' : 'No, el tiempo esta por debajo de 4 horas.';
+    const saturation = analyzeObservedSaturation();
 
     resultsContent.innerHTML = `
         <div class="result-section">
@@ -244,7 +244,11 @@ function renderResults() {
                 <div class="result-item"><strong>Total de paquetes descargados</strong><span>${totalPackets}</span></div>
                 <div class="result-item"><strong>Total de horas dedicadas</strong><span>${totalHours}</span></div>
                 <div class="result-item"><strong>Promedio por camion</strong><span>${averageServiceTime} horas</span></div>
-                <div class="result-item"><strong>Saturacion observada</strong><span>${saturated}</span></div>
+                <div class="result-item"><strong>Productividad del muelle</strong><span>${saturation.packagesPerHour} paquetes por hora</span></div>
+                <div class="result-item"><strong>Indice de saturacion</strong><span>${saturation.index}% (${saturation.level})</span></div>
+                <div class="result-item"><strong>Saturacion observada</strong><span>${saturation.diagnosis}</span></div>
+                <div class="result-item"><strong>Impacto operativo</strong><span>${saturation.impact}</span></div>
+                <div class="result-item"><strong>Recomendacion</strong><span>${saturation.recommendation}</span></div>
             </div>
         </div>
         <div class="result-section">
@@ -257,6 +261,46 @@ function renderResults() {
             </div>
         </div>
     `;
+}
+
+function analyzeObservedSaturation() {
+    const targetServiceHours = 4;
+    const totalTargetHours = simulationData.plannedTrucks * targetServiceHours;
+    const saturationIndex = totalTargetHours > 0 ? (totalHours / totalTargetHours) * 100 : 0;
+    const packagesPerHour = totalHours > 0 ? (totalPackets / totalHours).toFixed(2) : '0.00';
+    const availableCapacity = Math.max(1, Math.floor(targetServiceHours / simulationData.unloadHours));
+    const extraHours = Math.max(0, totalHours - totalTargetHours);
+
+    if (saturationIndex < 75) {
+        return {
+            index: saturationIndex.toFixed(1),
+            packagesPerHour,
+            level: 'Baja',
+            diagnosis: 'No se observa saturacion. El muelle trabaja con holgura frente al limite de 4 horas por camion.',
+            impact: `Con este ritmo, el sistema puede atender aproximadamente ${availableCapacity} camion(es) dentro del tiempo objetivo sin formar cola critica.`,
+            recommendation: 'Mantener la operacion actual y usar la holgura para absorber retrasos o llegadas imprevistas.'
+        };
+    }
+
+    if (saturationIndex <= 100) {
+        return {
+            index: saturationIndex.toFixed(1),
+            packagesPerHour,
+            level: 'Controlada',
+            diagnosis: 'La operacion esta cerca del punto de saturacion. El muelle cumple el limite, pero con poco margen.',
+            impact: `Cada camion consume ${simulationData.unloadHours} de las ${targetServiceHours} horas objetivo; cualquier retraso puede generar acumulacion.`,
+            recommendation: 'Vigilar tiempos muertos, preparar paquetes antes de la llegada y evitar pausas durante la descarga.'
+        };
+    }
+
+    return {
+        index: saturationIndex.toFixed(1),
+        packagesPerHour,
+        level: 'Alta',
+        diagnosis: 'Si se observa saturacion. El tiempo de servicio supera la referencia de 4 horas por camion.',
+        impact: `La simulacion acumula ${extraHours} hora(s) por encima del tiempo objetivo total, lo que indica riesgo de cola y baja rotacion del muelle.`,
+        recommendation: 'Reducir el tiempo de descarga, asignar mas personal/equipo o habilitar otro punto de descarga para evitar congestion.'
+    };
 }
 
 function showDownloadProgress(hours) {
